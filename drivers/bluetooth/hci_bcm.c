@@ -56,6 +56,7 @@
  * @wake_before_power_cycle: assert BT_WAKE before cycling BT_REG_ON on powerup
  * @set_baudrate_before_patch: switch to operational speed before Patchram
  * @broken_read_transmit_power: controller cannot read LE min/max TX power
+ * @broken_ext_scan: controller lists LE extended scanning but rejects it
  * @fixup_le_adv_report_evt_type: controller uses reserved advertising bits
  * @use_bdaddr_property: require the unit address supplied by firmware
  * @power_off_on_close: power-cycle and repeat setup across HCI opens
@@ -71,6 +72,7 @@ struct bcm_device_data {
 	bool	wake_before_power_cycle;
 	bool	set_baudrate_before_patch;
 	bool	broken_read_transmit_power;
+	bool	broken_ext_scan;
 	bool	fixup_le_adv_report_evt_type;
 	bool	use_bdaddr_property;
 	bool	power_off_on_close;
@@ -130,6 +132,7 @@ struct bcm_apple_data {
  * @wake_before_power_cycle: assert BT_WAKE before cycling BT_REG_ON on powerup
  * @set_baudrate_before_patch: switch to operational speed before Patchram
  * @broken_read_transmit_power: controller cannot read LE min/max TX power
+ * @broken_ext_scan: controller lists LE extended scanning but rejects it
  * @fixup_le_adv_report_evt_type: controller uses reserved advertising bits
  * @use_bdaddr_property: require the unit address supplied by firmware
  * @no_uart_clock_set: UART clock set command for >3Mbps mode is unavailable
@@ -182,6 +185,7 @@ struct bcm_device {
 	bool			wake_before_power_cycle;
 	bool			set_baudrate_before_patch;
 	bool			broken_read_transmit_power;
+	bool			broken_ext_scan;
 	bool			fixup_le_adv_report_evt_type;
 	bool			use_bdaddr_property;
 	bool			power_off_on_close;
@@ -766,6 +770,9 @@ static int bcm_setup(struct hci_uart *hu)
 	if (bcm->dev && bcm->dev->broken_read_transmit_power)
 		hci_set_quirk(hu->hdev,
 			      HCI_QUIRK_BROKEN_READ_TRANSMIT_POWER);
+
+	if (bcm->dev && bcm->dev->broken_ext_scan)
+		hci_set_quirk(hu->hdev, HCI_QUIRK_BROKEN_EXT_SCAN);
 
 	if (bcm->dev && bcm->dev->fixup_le_adv_report_evt_type)
 		hci_set_quirk(hu->hdev,
@@ -1909,6 +1916,7 @@ static int bcm_serdev_probe(struct serdev_device *serdev)
 			data->set_baudrate_before_patch;
 		bcmdev->broken_read_transmit_power =
 			data->broken_read_transmit_power;
+		bcmdev->broken_ext_scan = data->broken_ext_scan;
 		bcmdev->fixup_le_adv_report_evt_type =
 			data->fixup_le_adv_report_evt_type;
 		bcmdev->use_bdaddr_property = data->use_bdaddr_property;
@@ -1971,6 +1979,17 @@ static struct bcm_device_data bcm4355_j172_device_data = {
 	.fixup_le_adv_report_evt_type = true,
 };
 
+/*
+ * The BCM4357 of the A12 iPhones (ADT module-instance yodak on the iPhone
+ * XR): its firmware lists LE Set Extended Scan Parameters among its
+ * commands and then fails it, so nothing is ever found. The unit's address
+ * comes from the loader.
+ */
+static struct bcm_device_data bcm4357_device_data = {
+	.broken_ext_scan = true,
+	.use_bdaddr_property = true,
+};
+
 static struct bcm_device_data bcm43438_device_data = {
 	.drive_rts_on_open = true,
 };
@@ -2016,6 +2035,7 @@ static const struct of_device_id bcm_bluetooth_of_match[] = {
 	{ .compatible = "apple,j172-bcm4355c1-bt",
 	  .data = &bcm4355_j172_device_data },
 	{ .compatible = "brcm,bcm4355c1-bt", .data = &bcm4355_device_data },
+	{ .compatible = "brcm,bcm4357-bt", .data = &bcm4357_device_data },
 	{ .compatible = "brcm,bcm4335a0" },
 	{ .compatible = "cypress,cyw4373a0-bt", .data = &cyw4373a0_device_data },
 	{ .compatible = "infineon,cyw55572-bt", .data = &cyw55572_device_data },
