@@ -569,15 +569,15 @@ static void pvr_apple_t8015_prepare_frag(void *hw, struct pvr_job *job)
 	memcpy(frag->units, g10p->units, sizeof(frag->units));
 }
 
-static bool g10p_joint;
+static bool g10p_joint = true;
 module_param(g10p_joint, bool, 0444);
 MODULE_PARM_DESC(g10p_joint,
-		 "A11: submit a fragment job right after its geometry job, the firmware holds the 3D until the TA is done; set at module load (default 0)");
+		 "A11: submit a fragment job right after its geometry job, the firmware holds the 3D until the TA is done; set at module load (default 1)");
 
-static bool g10p_scenes;
+static bool g10p_scenes = true;
 module_param(g10p_scenes, bool, 0444);
 MODULE_PARM_DESC(g10p_scenes,
-		 "A11: alternate two TA/PM scene slots sharing a per-VM free list; requires g10p_joint=1 (default 0)");
+		 "A11: alternate two TA/PM scene slots sharing a per-VM free list; requires g10p_joint=1 (default 1)");
 
 static bool pvr_apple_t8015_joint(struct pvr_apple *apple)
 {
