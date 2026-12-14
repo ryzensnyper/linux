@@ -30,6 +30,7 @@
 #include "pvr_stream_defs.h"
 #include "pvr_vm.h"
 
+#include <linux/bitops.h>
 #include <linux/delay.h>
 #include <linux/dma-mapping.h>
 #include <linux/io.h>
@@ -631,15 +632,24 @@ static void pvr_apple_t8015_write_frag(struct pvr_apple *apple, u32 seq, const v
 }
 
 /*
- * In joint mode, FinalizeTA/3D stamps carry the monotonic DAG token
- * ((seq << 8) | (seq & 0xff)), so shift right by 8 to recover the plain
- * sequence number, and cap fragment completion at its retirement watermark.
+ * In joint mode, FinalizeTA/3D stamps carry the 24-bit monotonic DAG token
+ * ((seq << 8) | (seq & 0xff)), so sign-extend the 24-bit difference against
+ * the submitted sequence to remain wrap-safe past 2^24 jobs, and cap fragment
+ * completion at its retirement watermark.
  */
 static u32 pvr_apple_t8015_engine_done(struct pvr_apple *apple, enum pvr_apple_engine engine)
 {
 	u32 raw = heap_read32(apple, apple->layout.stamp[engine]);
 	bool joint = READ_ONCE(g10p_joint);
-	u32 done = (joint && engine != APPLE_ENGINE_COMPUTE) ? (raw >> 8) : raw;
+	u32 done;
+
+	if (joint && engine != APPLE_ENGINE_COMPUTE) {
+		u32 seq = READ_ONCE(engine == APPLE_ENGINE_GEOM ? apple->ta_seq : apple->frag_seq);
+
+		done = seq + sign_extend32((raw >> 8) - seq, 23);
+	} else {
+		done = raw;
+	}
 
 	if (engine == APPLE_ENGINE_FRAG) {
 		u32 seq = READ_ONCE(apple->frag_seq), mark, retired;
